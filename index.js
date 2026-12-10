@@ -153,38 +153,31 @@ app.post(
           })
         : "Unknown";
 
-      const embed = {
-        title: "💬 New Feedback Received",
+            const embed = {
+        title: "💬 NEW FEEDBACK RECEIVED",
         description:
-          "A new feedback has been received for ZNX SHOP\n\n" +
-          "Thank you for your feedback! ❤️",
+          "A New Feedback has been Received for ZNX SHOP\n" +
+          "Thank you for your New Feedback ❤️ !\n\n" +
+
+          "➤ Comment :\n" +
+          `| ${String(comment).replace(/`/g, "'").slice(0, 1000)}\n\n` +
+
+          "⚡ Rating :\n" +
+          `${stars}\n\n` +
+
+          "🗓️ Date :\n" +
+          `\`${date}\`\n\n` +
+
+          "🆔 Feedback ID :\n" +
+          `|| ${feedback.id}||`,
+
         color: 0xE53955,
-        fields: [
-          {
-            name: "💬 Comment",
-            value: `\`${comment}\``
-          },
-          {
-            name: "⭐ Rating",
-            value: stars,
-            inline: true
-          },
-          {
-            name: "📅 Date",
-            value: date,
-            inline: true
-          },
-          {
-            name: "🧾 Invoice ID",
-            value: String(feedback.invoice_id || "Unavailable"),
-            inline: true
-          }
-        ],
-        footer: {
-          text: "ZNX SHOP • CUSTOMER FEEDBACK"
+
+        image: {
+          url: "https://cdn.discordapp.com/attachments/1579151615548461096/1580641013003845663/standard_27.gif?ex=6b1c3628&is=6b1ae4a8&hm=0f2483b1cd2a00defb007640b05de6b0341a3784e4c20aea18744157b40bd677&"
         }
       };
-
+      
       if (feedback.image_url) {
         embed.image = { url: feedback.image_url };
       }
