@@ -7,6 +7,9 @@ const PORT = process.env.PORT || 3000;
 
 const WEBSITE = "https://znx-shop.mysellauth.com/";
 
+const BANNER =
+  "https://cdn.discordapp.com/attachments/1579151615548461096/1580641013003845663/standard_27.gif?ex=6b1c3628&is=6b1ae4a8&hm=0f2483b1cd2a00defb007640b05de6b0341a3784e4c20aea18744157b40bd677&";
+
 app.get("/", (req, res) => {
   res.send("ZNX Feedback Server is online ❤️");
 });
@@ -20,12 +23,6 @@ app.post(
       const apiKey = process.env.SELLAUTH_API_KEY;
       const discordWebhook = process.env.DISCORD_FEEDBACK_WEBHOOK;
 
-      console.log("Configuration:", {
-        secret: Boolean(secret),
-        apiKey: Boolean(apiKey),
-        discordWebhook: Boolean(discordWebhook)
-      });
-
       if (!secret || !apiKey || !discordWebhook) {
         console.error("Missing environment variable");
         return res.status(500).send("Server configuration incomplete");
@@ -36,7 +33,6 @@ app.post(
       const signature = req.headers["webhook-signature"];
 
       if (!id || !timestamp || !signature) {
-        console.error("Missing webhook signature headers");
         return res.status(400).send("Missing signature headers");
       }
 
@@ -44,7 +40,6 @@ app.post(
         !Number.isFinite(Number(timestamp)) ||
         Math.abs(Date.now() / 1000 - Number(timestamp)) > 300
       ) {
-        console.error("Webhook timestamp invalid or expired");
         return res.status(401).send("Invalid timestamp");
       }
 
@@ -53,8 +48,8 @@ app.post(
         "base64"
       );
 
-      const signedContent =
-        `${id}.${timestamp}.${req.body.toString("utf8")}`;
+      const rawBody = req.body.toString("utf8");
+      const signedContent = `${id}.${timestamp}.${rawBody}`;
 
       const expected = crypto
         .createHmac("sha256", key)
@@ -67,23 +62,25 @@ app.post(
         const supplied = Buffer.from(part.slice(3));
         const calculated = Buffer.from(expected);
 
-        return supplied.length === calculated.length &&
-          crypto.timingSafeEqual(supplied, calculated);
+        return (
+          supplied.length === calculated.length &&
+          crypto.timingSafeEqual(supplied, calculated)
+        );
       });
 
       if (!valid) {
-        console.error("Webhook signature verification failed");
         return res.status(401).send("Invalid signature");
       }
 
-      const event = JSON.parse(req.body.toString("utf8"));
-
+      const event = JSON.parse(rawBody);
       const eventType = event.type || event.event;
       const data = event.data || {};
 
       console.log("SellAuth event:", eventType);
-      console.log("Event keys:", Object.keys(event));
-      console.log("Data keys:", Object.keys(data));
+
+      if (eventType === "webhook.test") {
+        return res.status(200).send("Webhook test successful");
+      }
 
       if (eventType !== "feedback.created") {
         return res.status(200).send("Event ignored");
@@ -105,11 +102,8 @@ app.post(
         event.feedback_id;
 
       if (!shopId || !feedbackId) {
-        console.error("Missing shop or feedback ID", {
-          hasShopId: Boolean(shopId),
-          hasFeedbackId: Boolean(feedbackId)
-        });
-        return res.status(400).send("Missing shop or feedback ID");
+        console.error("Missing shop or feedback ID");
+        return res.status(400).send("Missing feedback information");
       }
 
       const apiResponse = await fetch(
@@ -132,7 +126,6 @@ app.post(
       const feedback = result.feedback;
 
       if (!feedback) {
-        console.error("SellAuth response did not contain feedback");
         return res.status(502).send("Feedback details unavailable");
       }
 
@@ -141,26 +134,45 @@ app.post(
         Math.min(5, Number(feedback.rating) || 0)
       );
 
-      const stars = rating > 0 ? "⭐".repeat(rating) : "No rating";
-      const comment = String(feedback.message || "No comment provided")
-        .slice(0, 1000);
+      const stars = rating > 0
+        ? "⭐".repeat(rating)
+        : "No rating";
 
-      const date = feedback.created_at
-        ? new Date(feedback.created_at).toLocaleString("en-GB", {
-            dateStyle: "medium",
-            timeStyle: "short",
-            timeZone: "Europe/Berlin"
-          })
-        : "Unknown";
+      const comment = String(
+        feedback.message || "No comment provided"
+      ).replace(/`/g, "'").slice(0, 1000);
 
-            const embed = {
+      let date = "Unknown";
+
+      if (feedback.created_at) {
+        const parts = new Intl.DateTimeFormat("en-US", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+          timeZone: "Europe/Berlin"
+        }).formatToParts(new Date(feedback.created_at));
+
+        const get = (type) =>
+          parts.find((part) => part.type === type)?.value || "";
+
+        date =
+          `${get("weekday")}, ${get("month")} ${get("day")}, ` +
+          `${get("year")} ${get("hour")}.${get("minute")} ${get("dayPeriod")}`;
+      }
+
+      const embed = {
         title: "💬 NEW FEEDBACK RECEIVED",
+
         description:
           "A New Feedback has been Received for ZNX SHOP\n" +
           "Thank you for your New Feedback ❤️ !\n\n" +
 
           "➤ Comment :\n" +
-          `| ${String(comment).replace(/`/g, "'").slice(0, 1000)}\n\n` +
+          `| ${comment}\n\n` +
 
           "⚡ Rating :\n" +
           `${stars}\n\n` +
@@ -169,18 +181,18 @@ app.post(
           `\`${date}\`\n\n` +
 
           "🆔 Feedback ID :\n" +
-          `|| ${feedback.id}||`,
+          `|| ${feedback.id || feedbackId}||`,
 
         color: 0xE53955,
 
         image: {
-          url: "https://cdn.discordapp.com/attachments/1579151615548461096/1580641013003845663/standard_27.gif?ex=6b1c3628&is=6b1ae4a8&hm=0f2483b1cd2a00defb007640b05de6b0341a3784e4c20aea18744157b40bd677&"
+          url: BANNER
+        },
+
+        footer: {
+          text: "ZNX SHOP • CUSTOMER FEEDBACK"
         }
       };
-      
-      if (feedback.image_url) {
-        embed.image = { url: feedback.image_url };
-      }
 
       const discordResponse = await fetch(discordWebhook, {
         method: "POST",
@@ -188,7 +200,6 @@ app.post(
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          content: `Feedback ID: ||${feedback.id}||`,
           embeds: [embed],
           components: [
             {
@@ -212,7 +223,7 @@ app.post(
         return res.status(502).send("Discord notification failed");
       }
 
-      console.log("Feedback notification sent:", feedback.id);
+      console.log("Feedback notification sent:", feedbackId);
       return res.status(200).send("Feedback sent to Discord");
 
     } catch (error) {
