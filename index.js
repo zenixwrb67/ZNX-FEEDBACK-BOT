@@ -1,3 +1,4 @@
+
 const express = require("express");
 const crypto = require("crypto");
 
@@ -19,8 +20,15 @@ app.post(
       const apiKey = process.env.SELLAUTH_API_KEY;
       const discordWebhook = process.env.DISCORD_FEEDBACK_WEBHOOK;
 
+      console.log("Configuration:", {
+        secret: Boolean(secret),
+        apiKey: Boolean(apiKey),
+        discordWebhook: Boolean(discordWebhook)
+      });
+
       if (!secret || !apiKey || !discordWebhook) {
-        return res.status(500).send("Missing environment variables");
+        console.error("Missing environment variable");
+        return res.status(500).send("Server configuration incomplete");
       }
 
       const id = req.headers["webhook-id"];
@@ -28,11 +36,16 @@ app.post(
       const signature = req.headers["webhook-signature"];
 
       if (!id || !timestamp || !signature) {
+        console.error("Missing webhook signature headers");
         return res.status(400).send("Missing signature headers");
       }
 
-      if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {
-        return res.status(401).send("Expired webhook");
+      if (
+        !Number.isFinite(Number(timestamp)) ||
+        Math.abs(Date.now() / 1000 - Number(timestamp)) > 300
+      ) {
+        console.error("Webhook timestamp invalid or expired");
+        return res.status(401).send("Invalid timestamp");
       }
 
       const key = Buffer.from(
@@ -40,9 +53,8 @@ app.post(
         "base64"
       );
 
-      const rawBody = req.body;
       const signedContent =
-        `${id}.${timestamp}.${rawBody.toString("utf8")}`;
+        `${id}.${timestamp}.${req.body.toString("utf8")}`;
 
       const expected = crypto
         .createHmac("sha256", key)
@@ -50,32 +62,57 @@ app.post(
         .digest("base64");
 
       const valid = signature.split(" ").some((part) => {
-        const supplied = part.replace(/^v1,/, "");
-        const a = Buffer.from(supplied);
-        const b = Buffer.from(expected);
+        if (!part.startsWith("v1,")) return false;
 
-        return a.length === b.length &&
-          crypto.timingSafeEqual(a, b);
+        const supplied = Buffer.from(part.slice(3));
+        const calculated = Buffer.from(expected);
+
+        return supplied.length === calculated.length &&
+          crypto.timingSafeEqual(supplied, calculated);
       });
 
       if (!valid) {
+        console.error("Webhook signature verification failed");
         return res.status(401).send("Invalid signature");
       }
 
-      const event = JSON.parse(rawBody.toString("utf8"));
+      const event = JSON.parse(req.body.toString("utf8"));
 
-      if (event.event !== "feedback.created") {
+      const eventType = event.type || event.event;
+      const data = event.data || {};
+
+      console.log("SellAuth event:", eventType);
+      console.log("Event keys:", Object.keys(event));
+      console.log("Data keys:", Object.keys(data));
+
+      if (eventType !== "feedback.created") {
         return res.status(200).send("Event ignored");
       }
 
-      const shopId = event.store;
-      const feedbackId = event.data?.id;
+      const shopId =
+        event.shop_id ||
+        event.store_id ||
+        event.store?.id ||
+        data.shop_id ||
+        data.store_id ||
+        data.shop?.id ||
+        data.store?.id;
+
+      const feedbackId =
+        data.id ||
+        data.feedback_id ||
+        data.feedback?.id ||
+        event.feedback_id;
 
       if (!shopId || !feedbackId) {
-        return res.status(400).send("Missing feedback information");
+        console.error("Missing shop or feedback ID", {
+          hasShopId: Boolean(shopId),
+          hasFeedbackId: Boolean(feedbackId)
+        });
+        return res.status(400).send("Missing shop or feedback ID");
       }
 
-      const response = await fetch(
+      const apiResponse = await fetch(
         `https://api.sellauth.com/v1/shops/${shopId}/feedbacks/${feedbackId}`,
         {
           headers: {
@@ -85,15 +122,18 @@ app.post(
         }
       );
 
-      if (!response.ok) {
-        throw new Error(`SellAuth API error: ${response.status}`);
+      if (!apiResponse.ok) {
+        const errorText = await apiResponse.text();
+        console.error("SellAuth API error:", apiResponse.status, errorText);
+        return res.status(502).send("Could not retrieve feedback");
       }
 
-      const result = await response.json();
+      const result = await apiResponse.json();
       const feedback = result.feedback;
 
       if (!feedback) {
-        throw new Error("Feedback details not found");
+        console.error("SellAuth response did not contain feedback");
+        return res.status(502).send("Feedback details unavailable");
       }
 
       const rating = Math.max(
@@ -101,8 +141,10 @@ app.post(
         Math.min(5, Number(feedback.rating) || 0)
       );
 
-      const stars = "⭐".repeat(rating) || "No rating";
-      const comment = feedback.message || "No comment provided";
+      const stars = rating > 0 ? "⭐".repeat(rating) : "No rating";
+      const comment = String(feedback.message || "No comment provided")
+        .slice(0, 1000);
+
       const date = feedback.created_at
         ? new Date(feedback.created_at).toLocaleString("en-GB", {
             dateStyle: "medium",
@@ -120,7 +162,7 @@ app.post(
         fields: [
           {
             name: "💬 Comment",
-            value: `\`${String(comment).slice(0, 1000)}\``
+            value: `\`${comment}\``
           },
           {
             name: "⭐ Rating",
@@ -172,15 +214,16 @@ app.post(
       });
 
       if (!discordResponse.ok) {
-        throw new Error(
-          `Discord error: ${discordResponse.status} ${await discordResponse.text()}`
-        );
+        const errorText = await discordResponse.text();
+        console.error("Discord error:", discordResponse.status, errorText);
+        return res.status(502).send("Discord notification failed");
       }
 
       console.log("Feedback notification sent:", feedback.id);
       return res.status(200).send("Feedback sent to Discord");
+
     } catch (error) {
-      console.error("Feedback webhook error:", error);
+      console.error("Webhook processing error:", error.message);
       return res.status(500).send("Webhook processing failed");
     }
   }
