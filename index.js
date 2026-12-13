@@ -172,6 +172,8 @@ app.post(
       const divider = "━━━━━━━━━━━━━━━━━━━━";
 
       const embed = {
+        title: "<a:emoji_2:1581396256222355456> NEW FEEDBACK RECEIVED",
+
         description: [
           `> **A new feedback has been received for [ZNX SHOP](${WEBSITE})**`,
           "Thank you for your feedback! ❤️",
@@ -183,17 +185,17 @@ app.post(
           "",
           divider,
           "",
-          "<:emoji_13:1581418524167901346> **Rating:**",
+          "<a:emoji_4:1581397171805360138> **Rating:**",
           stars,
           "",
           divider,
           "",
-          "📆 **Date:**",
+          "<a:emoji_11:1581405642009350285> **Date:**",
           `\`${date}\``,
           "",
           divider,
           "",
-          "🆔 **Feedback ID:**",
+          "<a:emoji_12:1581406447563051169> **Feedback ID:**",
           `**||${feedback.id || feedbackId}||**`,
           "",
           divider
@@ -216,7 +218,6 @@ app.post(
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          content: "# <a:emoji_2:1581396256222355456> NEW FEEDBACK RECEIVED",
           allowed_mentions: { parse: [] },
           embeds: [embed],
           components: [
