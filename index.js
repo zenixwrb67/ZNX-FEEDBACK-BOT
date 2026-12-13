@@ -8,7 +8,7 @@ const PORT = process.env.PORT || 3000;
 const WEBSITE = "https://znx-shop.mysellauth.com/";
 
 const BANNER =
-  "https://cdn.discordapp.com/attachments/1579151615548461096/1580641013003845663/standard_27.gif?ex=6b1c3628&is=6b1ae4a8&hm=0f2483b1cd2a00defb007640b05de6b0341a3784e4c20aea18744157b40bd677&";
+  "https://cdn.discordapp.com/attachments/1579156543310532769/1581671010099273888/standard_27.gif?ex=6b1ff56a&is=6b1ea3ea&hm=c92d73ef9edf3d62aef2a4b24c68ef5dfa4b9c6e4737a1b420fd3a80c8bb3fb8&";
 
 app.get("/", (req, res) => {
   res.send("ZNX Feedback Server is online ❤️");
@@ -135,12 +135,17 @@ app.post(
       );
 
       const stars = rating > 0
-        ? "⭐".repeat(rating)
+        ? Array(rating)
+            .fill("<a:emoji_4:1581397171805360138>")
+            .join(" ")
         : "No rating";
 
       const comment = String(
         feedback.message || "No comment provided"
-      ).replace(/`/g, "'").slice(0, 1000);
+      )
+        .replace(/@/g, "@\u200b")
+        .replace(/`/g, "'")
+        .slice(0, 1000);
 
       let date = "Unknown";
 
@@ -164,33 +169,46 @@ app.post(
           `${get("year")} ${get("hour")}.${get("minute")} ${get("dayPeriod")}`;
       }
 
+      const divider = "━━━━━━━━━━━━━━━━━━━━";
+
       const embed = {
-        title: "💬 NEW FEEDBACK RECEIVED",
+        title: "<a:emoji_2:1581396256222355456> New Feedback Received",
 
-        description:
-          "A New Feedback has been Received for ZNX SHOP\n" +
-          "Thank you for your New Feedback ❤️ !\n\n" +
+        description: [
+          `> **A New feedback has been received for [ZNX SHOP](${WEBSITE})**`,
+          "Thank you for your feedback! ❤️",
+          "",
+          divider,
+          "",
+          "<a:emoji_5:1581397438944776332> **Comment:**",
+          `> ${comment}`,
+          "",
+          divider,
+          "",
+          "<:emoji_13:1581418524167901346> **Rating:**",
+          stars,
+          "",
+          divider,
+          "",
+          "📆 **Date:**",
+          `\`${date}\``,
+          "",
+          divider,
+          "",
+          "🆔 **Feedback ID:**",
+          `**||${feedback.id || feedbackId}||**`,
+          "",
+          divider
+        ].join("\n"),
 
-          "➤ Comment :\n" +
-          `| ${comment}\n\n` +
-
-          "⚡ Rating :\n" +
-          `${stars}\n\n` +
-
-          "🗓️ Date :\n" +
-          `\`${date}\`\n\n` +
-
-          "🆔 Feedback ID :\n" +
-          `|| ${feedback.id || feedbackId}||`,
-
-        color: 0xE53955,
+        color: 0xFF0000,
 
         image: {
           url: BANNER
         },
 
         footer: {
-          text: "ZNX SHOP • CUSTOMER FEEDBACK"
+          text: "ZNX SHOP"
         }
       };
 
@@ -200,20 +218,8 @@ app.post(
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          embeds: [embed],
-          components: [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 5,
-                  label: "Visit our Website",
-                  url: WEBSITE
-                }
-              ]
-            }
-          ]
+          allowed_mentions: { parse: [] },
+          embeds: [embed]
         })
       });
 
