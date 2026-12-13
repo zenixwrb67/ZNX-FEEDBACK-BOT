@@ -185,7 +185,7 @@ app.post(
           "",
           divider,
           "",
-          "<a:emoji_4:1581397171805360138> **Rating:**",
+          "<:emoji_13:1581418524167901346> **Rating:**",
           stars,
           "",
           divider,
